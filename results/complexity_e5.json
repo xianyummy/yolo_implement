@@ -1,0 +1,12 @@
+{
+  "weights": "release\\yolop_baseline_bdd2k_e5.pth",
+  "params_M": 7.941,
+  "trainable_params_M": 7.941,
+  "nonzero_params_M": 7.941,
+  "weights_file_MB": 30.6,
+  "flops_convention": "GFLOPs = 2 x GMACs (torch.utils.flop_counter)",
+  "gflops": {
+    "640x384": 18.49,
+    "640x640": 30.82
+  }
+}

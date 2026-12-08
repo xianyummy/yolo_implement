@@ -1,0 +1,39 @@
+﻿# Overrides applied on top of YOLOP's lib/config/default.py (yacs).
+# Paths are relative to the project root; train_baseline.py makes them absolute.
+GPUS: [0]            # upstream default (0,1) doubles the batch size
+WORKERS: 2           # upstream default 8; low because of Windows spawn workers / host RAM
+PIN_MEMORY: false
+PRINT_FREQ: 10
+NEED_AUTOANCHOR: false
+LOG_DIR: runs/
+
+MODEL:
+  PRETRAINED: ""     # loaded by the wrapper (state_dict only), not by upstream code
+  PRETRAINED_DET: ""
+  IMAGE_SIZE: [640, 640]
+
+DATASET:
+  DATASET: BddDataset
+  DATAROOT: data/bdd_subset/images
+  LABELROOT: data/bdd_subset/det_annotations
+  MASKROOT: data/bdd_subset/da_seg_annotations
+  LANEROOT: data/bdd_subset/ll_seg_annotations
+  TRAIN_SET: train
+  TEST_SET: val
+
+TRAIN:
+  OPTIMIZER: adam
+  LR0: 0.0001        # fine-tuning lr (upstream 1e-3 is for training from scratch)
+  LRF: 0.2           # cosine decay to LR0 * LRF at the last epoch
+  MOMENTUM: 0.937    # Adam beta1 (upstream default)
+  BEGIN_EPOCH: 0
+  END_EPOCH: 5
+  BATCH_SIZE_PER_GPU: 16
+  SHUFFLE: true
+  VAL_FREQ: 1
+
+TEST:
+  BATCH_SIZE_PER_GPU: 16
+  PLOTS: false       # upstream plotting loop assumes a full first batch
+  NMS_CONF_THRESHOLD: 0.001
+  NMS_IOU_THRESHOLD: 0.6

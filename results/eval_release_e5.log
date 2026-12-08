@@ -1,0 +1,6 @@
+2026-12-08 16:57:42,940 torch 2.6.0+cu124 | cuda 12.4 | NVIDIA GeForce RTX 4060 Ti
+2026-12-08 16:57:42,941 args: {'cfg': 'C:\\Users\\user\\Desktop\\code\\yolop-baseline\\configs\\baseline.yaml', 'yolop_root': 'C:\\Users\\user\\Desktop\\code\\yolop-original', 'weights': 'release\\yolop_baseline_bdd2k_e5.pth', 'out': 'runs\\eval_release_e5', 'seed': 42, 'warmup_iters': 50, 'epochs': None, 'subset_train': 0, 'subset_val': 0, 'eval_only': True, 'skip_initial_eval': False}
+2026-12-08 16:57:43,255 loaded state_dict from release\yolop_baseline_bdd2k_e5.pth (ckpt epoch=5; epoch/optimizer NOT restored)
+2026-12-08 16:57:43,268 val images: 50
+2026-12-08 16:57:52,935 VAL {"epoch": 0, "val_loss": 0.5037218356132507, "det_P": 0.09444444444444444, "det_R": 0.901060070671378, "det_mAP50": 0.7631618047515685, "det_mAP50_95": 0.42419119493694923, "da_acc": 0.9725963541666667, "da_IoU": 0.8522192971204572, "da_mIoU": 0.9098104212959305, "ll_acc": 0.714989164744818, "ll_IoU": 0.2718837910956853, "ll_mIoU": 0.6279321811103218, "val_seconds": 9.7}
+2026-12-08 16:57:52,936 done -> runs\eval_release_e5
