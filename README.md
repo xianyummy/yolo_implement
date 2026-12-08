@@ -48,7 +48,7 @@
 | 步驟 | 做什麼 | 時間 |
 |---|---|---|
 | 0 | 確認環境：Windows、**NVIDIA 顯卡**、Python 3.11、Git | — |
-| 1 | 下載原版 YOLOP 程式碼 | 1 分鐘 |
+| 1 | 下載本專案和原版 YOLOP 程式碼 | 1 分鐘 |
 | 2 | 建立 Python 環境、安裝 PyTorch | 約 10 分鐘 |
 | 3 | 下載標註，抓同一批圖（2000 訓練 + 500 驗證） | 約 5–10 分鐘 |
 | 4 | 放好新權重，檢查檔案有沒有壞 | 1 分鐘 |
@@ -59,10 +59,17 @@
 ```
 某個資料夾/
 ├── yolop-original/     ← 步驟 1 下載的原版 YOLOP
-└── yolop-baseline/     ← 這個專案（在這裡執行所有指令）
+└── yolop-baseline/     ← 這個專案（步驟 1 clone 下來的，在這裡執行所有指令）
 ```
 
-**步驟 1：下載原版 YOLOP（固定版本）**
+**步驟 1：下載本專案和原版 YOLOP（固定版本）**
+
+先在你想放專案的位置（例如 `D:\project`）打開 PowerShell，下載本專案。注意要加 `-b yolop`，程式在 `yolop` 這個 branch：
+```powershell
+git clone -b yolop https://github.com/xianyummy/yolo_implement.git yolop-baseline
+cd yolop-baseline
+```
+接著在專案資料夾裡下載原版 YOLOP，它會放在專案旁邊：
 ```powershell
 git clone https://github.com/hustvl/YOLOP ..\yolop-original
 git -C ..\yolop-original checkout 8d8f68df318c71f01d6f813c024df646c7d1978f
@@ -99,7 +106,7 @@ py -3.11 -m venv .venv-cuda
 > 這份資料只能在課程組內使用，**請勿公開分享或上傳到 GitHub**。
 
 **步驟 4：放好新權重**
-從 GitHub Release（或組員傳給你的連結）下載 `yolop_baseline_bdd2k_e5.pth`，放進專案的 `release\` 資料夾，然後檢查：
+從 [GitHub Release `yolop-baseline-v0.1`](https://github.com/xianyummy/yolo_implement/releases/tag/yolop-baseline-v0.1)（或組員傳給你的 Google Drive 連結）下載 `yolop_baseline_bdd2k_e5.pth`，放進專案的 `release\` 資料夾（沒有這個資料夾就自己建一個），然後檢查：
 ```powershell
 (Get-FileHash release\yolop_baseline_bdd2k_e5.pth -Algorithm SHA256).Hash.ToLower()
 ```
@@ -380,7 +387,7 @@ kernel 啟動開銷限制，而不是計算量。
 
 ## 新權重的位置
 
-權重**不放在 git repo 裡**（`*.pth` 已加入 `.gitignore`），請到 GitHub Release 下載：
+權重**不放在 git repo 裡**（`*.pth` 已加入 `.gitignore`），請到 [GitHub Release `yolop-baseline-v0.1`](https://github.com/xianyummy/yolo_implement/releases/tag/yolop-baseline-v0.1) 下載：
 
 | 檔案 | 大小 | SHA256 |
 |---|---|---|
