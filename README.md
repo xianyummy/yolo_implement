@@ -1,6 +1,22 @@
-# YOLOP 微調 baseline（BDD100K 小型子集）
+# YOLOP 基準模型與融合 FP16 部署
 
-**目前通過精度門檻的部署設定**：[原版 YOLOP＋Conv–BN 融合＋FP16 的重跑指令與實測紀錄](results/fused_fp16/)
+這個分支保存期末專題目前通過精度門檻的部署設定。使用 BDD100K 固定子集微調後的 epoch 5 權重，載入時先做 Conv–BN 融合，再用 FP16 推論。
+
+## 推薦部署設定與實測
+
+| 指標 | Conv–BN 融合 FP32 | Conv–BN 融合 FP16 |
+|---|---:|---:|
+| 車輛 mAP@0.5 | 0.76490 | 0.76498 |
+| 可行駛區域 IoU | 0.84974 | 0.84988 |
+| 車道線 IoU | 0.26154 | 0.26200 |
+| 端到端延遲 | 19.22 ms | **17.65 ms** |
+| 依端到端延遲換算 | 52.0 FPS | **56.7 FPS** |
+
+準確度使用固定的 500 張 `val500`。三項分數都符合各自最多下降 **0.005** 的門檻。同一台 RTX 3060 Ti 上，融合 FP16 的端到端延遲比融合 FP32 少 **8.2%**，並低於先前設定的 **18.14 ms** 目標。
+
+本次實測使用 Python 3.12.14、PyTorch 2.7.1+cu128 與 NumPy 1.26.4。測速固定 640×640、batch 1。兩種精度交錯跑三輪，每輪暖機 30 次、計時 300 次，表中取三輪中位數的中位數。端到端延遲包含前後處理及資料傳輸，排除 JPEG 解碼。下面原始 baseline 的 RTX 4060 Ti 數字來自另一台機器，請以同一台機器的配對結果比較。 [逐輪數據與實驗設定](results/fused_fp16/)
+
+Conv–BN 融合在推論前把 BatchNorm 的固定縮放和平移折進卷積。這次融合 75 組，再將模型與輸入轉成 FP16；偵測 NMS 與分割後處理用 FP32。沿用同一份權重即可重跑，部署流程免重訓。
 
 ## 先看這裡：這個專案在做什麼？
 
@@ -54,7 +70,7 @@
 | 2 | 建立 Python 環境、安裝 PyTorch | 約 10 分鐘 |
 | 3 | 下載標註，抓同一批圖（2000 訓練 + 500 驗證） | 約 5–10 分鐘 |
 | 4 | 放好新權重，檢查檔案有沒有壞 | 1 分鐘 |
-| 5 | 跑驗證和測速，**確認你的數字跟上面一樣** | 約 2 分鐘 |
+| 5 | 跑 val500 並比較兩種推論精度 | 約 2 分鐘 |
 
 **資料夾要長這樣**（`yolop-original` 和這個專案放在同一層）：
 
@@ -66,9 +82,9 @@
 
 **步驟 1：下載本專案和原版 YOLOP（固定版本）**
 
-先在你想放專案的位置（例如 `D:\project`）打開 PowerShell，下載本專案。注意要加 `-b yolop`，程式在 `yolop` 這個 branch：
+先在你想放專案的位置（例如 `D:\project`）打開 PowerShell，下載本專案。選取含融合 FP16 程式的 `yolop-fused-fp16` 分支。
 ```powershell
-git clone -b yolop https://github.com/xianyummy/yolo_implement.git yolop-baseline
+git clone -b yolop-fused-fp16 https://github.com/xianyummy/yolo_implement.git yolop-baseline
 cd yolop-baseline
 ```
 接著在專案資料夾裡下載原版 YOLOP，它會放在專案旁邊：
@@ -115,15 +131,31 @@ py -3.11 -m venv .venv-cuda
 要印出 `eb8575274168705a6112a1c326fcfc8bd0356f19bdf4570acc6c0f2a01d96358`，不一樣代表檔案下載不完整。
 
 **步驟 5：驗證、測速**
-```powershell
-# 準確度：用 500 張驗證集（約 30 秒）
-.\.venv-cuda\Scripts\python.exe scripts\train_baseline.py --eval-only --test-set val500 --weights release\yolop_baseline_bdd2k_e5.pth --out runs\eval_release_val500
-.\.venv-cuda\Scripts\python.exe scripts\summarize_results.py runs\eval_release_val500
 
-# 速度
-.\.venv-cuda\Scripts\python.exe scripts\benchmark_latency.py --weights release\yolop_baseline_bdd2k_e5.pth --out runs\latency.json
+先用同一份權重驗證融合 FP32 與 FP16。正式比較請保留 `--test-set val500`。
+
+```powershell
+$python = '.\.venv-cuda\Scripts\python.exe'
+$weights = 'release\yolop_baseline_bdd2k_e5.pth'
+& $python scripts\train_baseline.py --eval-only --test-set val500 --weights $weights --fuse-conv-bn --out runs\eval-fused-fp32
+& $python scripts\train_baseline.py --eval-only --test-set val500 --weights $weights --fuse-conv-bn --half --out runs\eval-fused-fp16
+& $python scripts\summarize_results.py runs\eval-fused-fp32 runs\eval-fused-fp16
 ```
-只想快速確認流程沒壞，可以把 `--test-set val500` 拿掉，改用 50 張的驗證集（約 10 秒）。
+
+在同一台機器交錯測三輪。
+
+```powershell
+$orders = @(@('fp32', 'fp16'), @('fp16', 'fp32'), @('fp32', 'fp16'))
+for ($round = 0; $round -lt $orders.Count; $round++) {
+    foreach ($mode in $orders[$round]) {
+        $precision = @()
+        if ($mode -eq 'fp16') { $precision += '--half' }
+        & $python scripts\benchmark_latency.py --weights $weights --fuse-conv-bn @precision --out "runs\latency-fused-$mode-$($round + 1).json"
+    }
+}
+```
+
+只想快速確認流程時，可以拿掉 `--test-set val500`，改用預設 50 張。要重測下方的原始 FP32 baseline，驗證與測速都省略 `--fuse-conv-bn` 和 `--half`。
 
 ### 怎麼知道你做對了？
 
