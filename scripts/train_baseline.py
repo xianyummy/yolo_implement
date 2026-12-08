@@ -45,6 +45,8 @@ def parse_args():
     ap.add_argument("--subset-val", type=int, default=0, help="smoke test: use first N val images")
     ap.add_argument("--test-set", default=None,
                     help="validation folder under data/bdd_subset/*: 'val' (50, default) or 'val500' (500)")
+    ap.add_argument("--half", action="store_true", help="run FP16 model inference during evaluation")
+    ap.add_argument("--fuse-conv-bn", action="store_true", help="fold Conv + BatchNorm at evaluation time")
     ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--skip-initial-eval", action="store_true", help="do not evaluate the init weights first")
     return ap.parse_args()
@@ -52,6 +54,8 @@ def parse_args():
 
 def main():
     args = parse_args()
+    if (args.half or args.fuse_conv_bn) and not args.eval_only:
+        raise ValueError("--half and --fuse-conv-bn require --eval-only.")
     yolop_root = Path(args.yolop_root).resolve()
     if not (yolop_root / "lib" / "core" / "function.py").exists():
         raise SystemExit(f"YOLOP source not found at {yolop_root}")
@@ -114,11 +118,25 @@ def main():
     (out / "config_used.yaml").write_text(cfg.dump(), encoding="utf-8")
 
     # ---------------- model ----------------
-    model = get_net(cfg).to(device)
+    model = get_net(cfg)
     weights = Path(args.weights) if args.weights else yolop_root / "weights" / "End-to-end.pth"
-    ckpt = torch.load(weights, map_location=device, weights_only=False)
+    ckpt = torch.load(weights, map_location="cpu", weights_only=False)
     state = ckpt["state_dict"] if isinstance(ckpt, dict) and "state_dict" in ckpt else ckpt
     model.load_state_dict(state)
+    if args.fuse_conv_bn:
+        from inference_fusion import fuse_yolop_conv_bn
+        logger.info(f"Fused Conv/BatchNorm pairs: {fuse_yolop_conv_bn(model.eval())}")
+    model = model.to(device)
+    if args.half:
+        model.half()
+        # Match the benchmark: FP16 inference and FP32 postprocessing.
+        model.register_forward_pre_hook(lambda _, inputs: (inputs[0].half(),))
+
+        def cast_eval_outputs(_model, _inputs, outputs):
+            (boxes, raw_heads), da, ll = outputs
+            return (boxes.float(), [head.float() for head in raw_heads]), da.float(), ll.float()
+
+        model.register_forward_hook(cast_eval_outputs)
     logger.info(f"loaded state_dict from {weights} (ckpt epoch={ckpt.get('epoch') if isinstance(ckpt, dict) else None}; "
                 f"epoch/optimizer NOT restored)")
     model.gr = 1.0
@@ -162,6 +180,8 @@ def main():
         rec["weights"] = str(weights)
         rec["test_set"] = cfg.DATASET.TEST_SET
         rec["n_val_images"] = len(val_set)
+        rec["fused_conv_bn"] = args.fuse_conv_bn
+        rec["precision"] = "fp16" if args.half else "fp32"
         (out / "metrics.json").write_text(json.dumps(rec, indent=2))
         logger.info(f"done -> {out}")
         return

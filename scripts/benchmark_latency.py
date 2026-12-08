@@ -30,6 +30,7 @@ def main():
                     help="input height (default = --size, square). 384 = what BDD 1280x720 becomes in validation")
     ap.add_argument("--warmup", type=int, default=30)
     ap.add_argument("--iters", type=int, default=300)
+    ap.add_argument("--fuse-conv-bn", action="store_true", help="fold Conv + BatchNorm for inference")
     ap.add_argument("--half", action="store_true", help="FP16 (default FP32)")
     ap.add_argument("--out", default=None, help="write results json here")
     args = ap.parse_args()
@@ -48,7 +49,11 @@ def main():
     model = get_net(cfg)
     ck = torch.load(args.weights, map_location="cpu", weights_only=False)
     model.load_state_dict(ck["state_dict"] if "state_dict" in ck else ck)
-    model = model.to(dev).eval()
+    model.eval()
+    if args.fuse_conv_bn:
+        from inference_fusion import fuse_yolop_conv_bn
+        fuse_yolop_conv_bn(model)
+    model = model.to(dev)
     dtype = torch.float16 if args.half else torch.float32
     if args.half:
         model.half()
@@ -115,6 +120,7 @@ def main():
         "torch": torch.__version__, "cuda": torch.version.cuda,
         "precision": "fp16" if args.half else "fp32",
         "input": f"1x3x{H}x{W} (letterbox from {imgs[0].shape[1]}x{imgs[0].shape[0]})",
+        "fused_conv_bn": args.fuse_conv_bn,
         "batch_size": 1, "warmup": args.warmup, "iters": args.iters,
         "forward_only": summ(t_fwd),
         "end_to_end": summ(t_e2e),
