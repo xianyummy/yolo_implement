@@ -18,6 +18,39 @@
 
 Conv–BN 融合在推論前把 BatchNorm 的固定縮放和平移折進卷積。這次融合 75 組，再將模型與輸入轉成 FP16；偵測 NMS 與分割後處理用 FP32。沿用同一份權重即可重跑，部署流程免重訓。
 
+## 結構輕量化：減少 50.15% 參數
+
+以原版 epoch 5 初始化，把 12 個大型卷積做低秩分解，使用原版教師的中間特徵與預測蒸餾，在原有 2,000 張訓練圖上微調八輪。參數由 **7,940,846 降至 3,958,510**，權重由 30.56 降至 15.37 MiB，640×384 的計算量由 18.49 降至 12.53 GFLOPs。
+
+| val500 指標 | 同場原版 | 低秩版 | 保留原版比例 | 95% 門檻 |
+|---|---:|---:|---:|---|
+| 車輛 mAP@0.5 | 0.76467 | 0.76069 | 99.48% | 通過 |
+| 車輛 mAP@0.5:0.95 | 0.43758 | 0.42330 | 96.74% | 通過 |
+| 小車召回 | 54.05% | 53.30% | 98.61% | 通過 |
+| 可行駛區域 IoU | 0.84988 | 0.83748 | 98.54% | 通過 |
+| 車道線 IoU | 0.26199 | 0.22181 | 84.66% | 未通過 |
+
+低秩版在 Conv–BN 融合與 FP16 推論下通過五項中的四項。用 160 張訓練圖校正既有的車道線前景偏置後，車道線 IoU 由 0.21670 提高至 0.22181，仍低於 0.24889 的門檻。另一組把車道線入口秩由 16 提到 20，再針對該分支微調四輪，IoU 為 0.20543。對精度要求較高的部署仍採原版融合 FP16。
+
+[精度門檻與結果 CSV](results/low_rank_half_95/comparison.csv) · [原始評估與訓練紀錄](results/low_rank_half_95/raw/) · [低秩權重下載](https://github.com/xianyummy/yolo_implement/releases/tag/yolop-low-rank-v0.1)
+
+`yolop-low-rank-selected.pth` 的 SHA256 為 `ae919b4cbe9997ff5f1b33e376671ca02e4925ed33ed61657cd91d547944b887`。
+
+下載權重到 `release/` 後，在既有 CUDA 環境驗證與量測參數：
+
+```powershell
+python scripts/train_baseline.py --weights release/yolop-low-rank-selected.pth --eval-only --test-set val500 --fuse-conv-bn --half
+python scripts/model_complexity.py --weights release/yolop-low-rank-selected.pth
+python scripts/small_vehicle_recall.py --weights release/yolop-low-rank-selected.pth --out runs/low-rank-half-95/small-vehicle-recall.json
+```
+
+從原版重新訓練並校正偏置：
+
+```powershell
+python scripts/train_baseline.py --cfg configs/low_rank.yaml --weights release/yolop_baseline_bdd2k_e5.pth --epochs 8 --corrected-seg-loss --distill-weight 0.75 --low-rank-budget 3960000 --out runs/low-rank-half-95/train
+python scripts/calibrate_lane_bias.py --weights runs/low-rank-half-95/train/epoch-8.pth --out runs/low-rank-half-95/lane-calibrated.pth
+```
+
 ## 期末報告對照表
 
 **推薦部署：原版 YOLOP epoch 5＋Conv–BN 融合＋FP16。** 專門比較兩種部署精度的同場實驗中，端到端延遲從 19.22 ms 降至 **17.65 ms（−8.2%）**，三項精度各自最多下降 0.005 的條件皆通過。後續在不同測速場次得到的時間會波動；例如 RT-DETR 偵測頭對照的 15.68 ms 使用另外微調過的權重。
@@ -36,6 +69,7 @@ Conv–BN 融合在推論前把 BatchNorm 的固定縮放和平移折進卷積�
 | DW＋PW | 第 25、34 層換成 DW＋PW | 融合 FP32 | 0.76490 | 0.43752 | 54.10%（1,228） | 0.83918 | 0.23328 | 7.421 | 24.17 | 18.99 |
 | 全網縮窄 | 0.5× 無蒸餾 | 融合 FP16 | 0.02316 | 0.00402 | 0.00%（0） | 0.00003 | 0.00000 | 1.996 | 7.95 | 16.38 |
 | 全網縮窄 | 0.5× 有蒸餾 | 融合 FP16 | 0.02666 | 0.00485 | 0.00%（0） | 0.51316 | 0.00000 | 1.996 | 7.95 | 16.88 |
+| 低秩分解 | 結構減參 50.15%，含車道線偏置校正 | 融合 FP16 | 0.76069 | 0.42330 | 53.30%（1,210） | 0.83748 | 0.22181 | 3.959 | 20.89 | — |
 | 深層剪枝 | SPP＋CSP 剪枝（總參數 −10.03%） | 融合 FP16 | 0.74655 | 0.37150 | 51.81%（1,176） | 0.84203 | 0.17830 | 7.144 | 30.18 | 16.29 |
 | P5 注意力 | 原架構對照 | 融合 FP16 | 0.76513 | 0.43739 | 54.05%（1,227） | 0.84998 | 0.26187 | 7.941 | 30.82 | 15.77 |
 | P5 注意力 | P5 輕量注意力 | 融合 FP16 | 0.76539 | 0.43735 | 54.05%（1,227） | 0.84999 | 0.26187 | 8.020 | 30.88 | 16.26 |
@@ -49,6 +83,7 @@ Conv–BN 融合在推論前把 BatchNorm 的固定縮放和平移折進卷積�
 - 小車定義為原圖 GT 車框面積小於 1,024 px²。固定信心門檻 0.25，按信心順序做一對一配對，IoU ≥0.50。原 YOLOP 路徑使用 NMS（IoU 0.45），RT-DETR 風格 Decoder 用 query 分數篩選。早期版本以各自原有推論精度補測召回。
 - 參數及 GFLOPs 採 checkpoint 架構量測，GFLOPs 一次乘加算兩次。PyTorch 計數器涵蓋支援的算子，取樣或部分 Transformer 算子的成本另反映在實測延遲。
 - 端到端延遲使用 RTX 3060 Ti、640×640、batch 1，每輪暖機 30 次、計時 300 次，表中取三輪中位數的中位數，排除 JPEG 解碼。不同實驗場次只用同場對照判斷加速；原版未融合 FP32 在 CSP 場次重測為 22.45 ms，首次單輪驗證是 21.60 ms。
+- `—` 表示該版本尚無同規格的端到端測速。
 - 同一份原版 epoch 5 權重在其他場次也有部署重測。DW＋PW 的融合 FP32 對照為 19.17 ms；全網縮窄與深層剪枝的融合 FP16 對照分別為 17.62 與 16.59 ms。這些是相同模型的重複量測。
 
 ### 期末結論

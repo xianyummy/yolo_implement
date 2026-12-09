@@ -1,0 +1,7 @@
+{
+  "split": "train",
+  "images": 160,
+  "lane_bias_delta": -0.30000001192092896,
+  "baseline_training_subset_IoU": 0.4313407391309738,
+  "selected_training_subset_IoU": 0.43170062601566317
+}

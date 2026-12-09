@@ -1,0 +1,12 @@
+{
+  "weights": "runs/low-rank-half-95/train/epoch-8.pth",
+  "params_M": 3.959,
+  "trainable_params_M": 3.959,
+  "nonzero_params_M": 3.959,
+  "weights_file_MB": 15.4,
+  "flops_convention": "GFLOPs = 2 x GMACs (torch.utils.flop_counter)",
+  "gflops": {
+    "640x384": 12.53,
+    "640x640": 20.89
+  }
+}

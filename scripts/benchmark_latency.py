@@ -43,12 +43,15 @@ def main():
     from lib.config import cfg
     from lib.core.general import non_max_suppression
     from lib.models import get_net
+    from low_rank_conv import restore_low_rank_convs
 
     dev = torch.device("cuda:0")
     torch.backends.cudnn.benchmark = True
     model = get_net(cfg)
     ck = torch.load(args.weights, map_location="cpu", weights_only=False)
-    model.load_state_dict(ck["state_dict"] if "state_dict" in ck else ck)
+    state = ck["state_dict"] if "state_dict" in ck else ck
+    restore_low_rank_convs(model, state)
+    model.load_state_dict(state)
     model.eval()
     if args.fuse_conv_bn:
         from inference_fusion import fuse_yolop_conv_bn

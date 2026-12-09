@@ -8,8 +8,7 @@ i.e. GFLOPs = 2 x GMACs). Some papers report MACs instead - halve these numbers 
 Default input sizes: 640x384 (what BDD 1280x720 becomes after the upstream letterbox, used in
 validation) and 640x640 (used by benchmark_latency.py).
 
-If your model architecture differs from upstream YOLOP (e.g. structured pruning changed layer
-shapes), replace `build_model()` with code that constructs your model.
+Low-rank checkpoint tensors encode the factor sizes used to rebuild each convolution.
 """
 import argparse
 import json
@@ -27,8 +26,11 @@ def build_model(yolop_root, weights):
     from lib.models import get_net
     model = get_net(cfg)
     if weights:
+        from low_rank_conv import restore_low_rank_convs
         ck = torch.load(weights, map_location="cpu", weights_only=False)
-        model.load_state_dict(ck["state_dict"] if "state_dict" in ck else ck)
+        state = ck["state_dict"] if "state_dict" in ck else ck
+        restore_low_rank_convs(model, state)
+        model.load_state_dict(state)
     return model.eval()
 
 

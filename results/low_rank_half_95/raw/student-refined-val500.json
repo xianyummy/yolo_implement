@@ -1,0 +1,21 @@
+{
+  "epoch": 0,
+  "val_loss": 0.5174922394752502,
+  "det_P": 0.0833980833980834,
+  "det_R": 0.895605414426108,
+  "det_mAP50": 0.7603940482881792,
+  "det_mAP50_95": 0.423155341363939,
+  "da_acc": 0.9682471961805557,
+  "da_IoU": 0.8374843199176574,
+  "da_mIoU": 0.8997069854738527,
+  "ll_acc": 0.7366039659351747,
+  "ll_IoU": 0.20542902882214592,
+  "ll_mIoU": 0.5909148504891445,
+  "val_seconds": 29.0,
+  "weights": "runs\\low-rank-half-95\\train-lane\\epoch-4.pth",
+  "test_set": "val500",
+  "n_val_images": 500,
+  "fused_conv_bn": true,
+  "precision": "fp16",
+  "detection_postprocess": "nms"
+}

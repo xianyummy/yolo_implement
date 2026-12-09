@@ -49,6 +49,11 @@ def parse_args():
     ap.add_argument("--fuse-conv-bn", action="store_true", help="fold Conv + BatchNorm at evaluation time")
     ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--skip-initial-eval", action="store_true", help="do not evaluate the init weights first")
+    ap.add_argument("--low-rank-budget", type=int, help="factor large convolutions to fit this parameter limit")
+    ap.add_argument("--corrected-seg-loss", action="store_true", help="supervise segmentation logits and use lane Dice")
+    ap.add_argument("--distill-weight", type=float, default=0.0, help="teacher loss weight for low-rank training")
+    ap.add_argument("--teacher-weights", help="original teacher checkpoint for continued lane distillation")
+    ap.add_argument("--lane-only", action="store_true", help="fine-tune only the lane branch of a saved student")
     return ap.parse_args()
 
 
@@ -56,6 +61,15 @@ def main():
     args = parse_args()
     if (args.half or args.fuse_conv_bn) and not args.eval_only:
         raise ValueError("--half and --fuse-conv-bn require --eval-only.")
+    if args.low_rank_budget is not None and (args.low_rank_budget <= 0 or args.eval_only or args.lane_only):
+        raise ValueError("Use a positive --low-rank-budget for independent low-rank training.")
+    if not math.isfinite(args.distill_weight) or args.distill_weight < 0 or (
+            args.distill_weight and not (args.low_rank_budget or args.teacher_weights)):
+        raise ValueError("Use a finite, nonnegative distillation weight with a student model.")
+    if args.teacher_weights and (not args.lane_only or not args.distill_weight):
+        raise ValueError("--teacher-weights requires --lane-only and positive --distill-weight.")
+    if args.lane_only and (args.eval_only or not args.corrected_seg_loss):
+        raise ValueError("Use --lane-only with a saved checkpoint and --corrected-seg-loss.")
     yolop_root = Path(args.yolop_root).resolve()
     if not (yolop_root / "lib" / "core" / "function.py").exists():
         raise SystemExit(f"YOLOP source not found at {yolop_root}")
@@ -122,7 +136,40 @@ def main():
     weights = Path(args.weights) if args.weights else yolop_root / "weights" / "End-to-end.pth"
     ckpt = torch.load(weights, map_location="cpu", weights_only=False)
     state = ckpt["state_dict"] if isinstance(ckpt, dict) and "state_dict" in ckpt else ckpt
+    from low_rank_conv import restore_low_rank_convs, shrink_convolutions
+    restore_low_rank_convs(model, state)
     model.load_state_dict(state)
+    if args.low_rank_budget is not None:
+        with torch.random.fork_rng(devices=[]):
+            low_rank = shrink_convolutions(model, args.low_rank_budget)
+        logger.info(f"Low-rank model: {sum(p.numel() for p in model.parameters())} parameters; {low_rank}")
+        (out / "low_rank.json").write_text(json.dumps(low_rank, indent=2), encoding="utf-8")
+    distiller = None
+    if args.distill_weight:
+        from distillation import TeacherTargets
+        with torch.random.fork_rng(devices=[]):
+            teacher = get_net(cfg)
+        teacher_state = state
+        if args.teacher_weights:
+            teacher_state = torch.load(args.teacher_weights, map_location="cpu", weights_only=True)["state_dict"]
+        teacher.load_state_dict(teacher_state)
+        layers = (34, 36, 39) if args.lane_only else (7, 9, 17, 20, 23, 25, 34)
+        distiller = TeacherTargets(teacher.to(device), args.distill_weight, student=model,
+                                  feature_layers=layers, lane_only=args.lane_only)
+        model.register_forward_pre_hook(distiller.capture)
+    if args.lane_only:
+        first, last = 34, model.seg_out_idx[1]
+        model.requires_grad_(False)
+        model.model[first:last + 1].requires_grad_(True)
+
+        def keep_other_branches_in_eval(m, _inputs):
+            if m.training:
+                for index, layer in enumerate(m.model):
+                    # The detection criterion consumes raw heads in training mode.
+                    if index != m.detector_index and not first <= index <= last:
+                        layer.eval()
+
+        model.register_forward_pre_hook(keep_other_branches_in_eval)
     if args.fuse_conv_bn:
         from inference_fusion import fuse_yolop_conv_bn
         logger.info(f"Fused Conv/BatchNorm pairs: {fuse_yolop_conv_bn(model.eval())}")
@@ -154,7 +201,11 @@ def main():
                              collate_fn=dataset.AutoDriveDataset.collate_fn)
     logger.info(f"val images: {len(val_set)}")
 
-    criterion = get_loss(cfg, device=device)
+    if args.corrected_seg_loss:
+        from segmentation_loss import CorrectedMultiTaskLoss
+        criterion = CorrectedMultiTaskLoss(model, cfg, device)
+    else:
+        criterion = get_loss(cfg, device=device)
     writer = SummaryWriter(log_dir=str(out / "tb"))
     writer_dict = {"writer": writer, "train_global_steps": 0, "valid_global_steps": 0}
     history = []
@@ -200,11 +251,16 @@ def main():
 
     # record the per-iteration training loss through the criterion
     train_losses = []
+    kd_losses = []
 
     class LossRecorder:
         def __call__(self, outputs, target, shapes, m):
             total, heads = criterion(outputs, target, shapes, m)
             if m.training:
+                if distiller is not None:
+                    kd_loss = distiller.loss(outputs)
+                    kd_losses.append(float(kd_loss.detach()))
+                    total = total + kd_loss
                 train_losses.append(float(total.detach()))
             return total, heads
 
@@ -220,6 +276,7 @@ def main():
     t_train = time.time()
     for epoch in range(1, E + 1):
         train_losses.clear()
+        kd_losses.clear()
         t0 = time.time()
         train(cfg, train_loader, model, LossRecorder(), optimizer, scaler, epoch, num_batch,
               args.warmup_iters, writer_dict, logger, device, -1)
@@ -229,6 +286,8 @@ def main():
         rec = run_val(epoch)
         rec.update({"train_loss": float(np.mean(train_losses)), "lr_end_of_epoch": lr_used,
                     "train_seconds": round(train_sec, 1)})
+        if kd_losses:
+            rec["distillation_loss"] = float(np.mean(kd_losses))
         history.append(rec)
         ckpt_path = out / f"epoch-{epoch}.pth"
         torch.save({"epoch": epoch, "model": "YOLOP", "state_dict": model.state_dict()}, ckpt_path)
