@@ -1,0 +1,21 @@
+{
+  "epoch": 0,
+  "val_loss": 0.512917694568634,
+  "det_P": 0.08833857634062477,
+  "det_R": 0.895605414426108,
+  "det_mAP50": 0.7614926615177832,
+  "det_mAP50_95": 0.4183278808331264,
+  "da_acc": 0.968360842013889,
+  "da_IoU": 0.8378991658382189,
+  "da_mIoU": 0.8999820974069093,
+  "ll_acc": 0.7256103035642909,
+  "ll_IoU": 0.23021785424331906,
+  "ll_mIoU": 0.6050586197505596,
+  "val_seconds": 26.8,
+  "weights": "runs\\p5-lane-rank-rebalance\\projections\\train\\epoch-4.pth",
+  "test_set": "val500",
+  "n_val_images": 500,
+  "fused_conv_bn": true,
+  "precision": "fp16",
+  "detection_postprocess": "nms"
+}

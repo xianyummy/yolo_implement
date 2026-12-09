@@ -52,7 +52,7 @@ def parse_args():
     ap.add_argument("--low-rank-budget", type=int, help="factor large convolutions to fit this parameter limit")
     ap.add_argument("--corrected-seg-loss", action="store_true", help="supervise segmentation logits and use lane Dice")
     ap.add_argument("--distill-weight", type=float, default=0.0, help="teacher loss weight for low-rank training")
-    ap.add_argument("--teacher-weights", help="original teacher checkpoint for continued lane distillation")
+    ap.add_argument("--teacher-weights", help="original teacher checkpoint for a saved student")
     ap.add_argument("--lane-only", action="store_true", help="fine-tune only the lane branch of a saved student")
     return ap.parse_args()
 
@@ -66,8 +66,8 @@ def main():
     if not math.isfinite(args.distill_weight) or args.distill_weight < 0 or (
             args.distill_weight and not (args.low_rank_budget or args.teacher_weights)):
         raise ValueError("Use a finite, nonnegative distillation weight with a student model.")
-    if args.teacher_weights and (not args.lane_only or not args.distill_weight):
-        raise ValueError("--teacher-weights requires --lane-only and positive --distill-weight.")
+    if args.teacher_weights and (args.eval_only or not args.distill_weight):
+        raise ValueError("--teacher-weights requires training with a positive --distill-weight.")
     if args.lane_only and (args.eval_only or not args.corrected_seg_loss):
         raise ValueError("Use --lane-only with a saved checkpoint and --corrected-seg-loss.")
     yolop_root = Path(args.yolop_root).resolve()
@@ -153,9 +153,15 @@ def main():
         if args.teacher_weights:
             teacher_state = torch.load(args.teacher_weights, map_location="cpu", weights_only=True)["state_dict"]
         teacher.load_state_dict(teacher_state)
-        layers = (34, 36, 39) if args.lane_only else (7, 9, 17, 20, 23, 25, 34)
+        if args.lane_only:
+            layers = (34, 36, 39)
+        elif args.teacher_weights:
+            layers = (5, 16, 20, 23, 34, 36, 39)
+        else:
+            layers = (7, 9, 17, 20, 23, 25, 34)
         distiller = TeacherTargets(teacher.to(device), args.distill_weight, student=model,
-                                  feature_layers=layers, lane_only=args.lane_only)
+                                  feature_layers=layers, lane_only=args.lane_only,
+                                  lane_detail=bool(args.teacher_weights and not args.lane_only))
         model.register_forward_pre_hook(distiller.capture)
     if args.lane_only:
         first, last = 34, model.seg_out_idx[1]

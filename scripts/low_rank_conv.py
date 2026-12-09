@@ -96,3 +96,9 @@ def restore_low_rank_convs(model, state):
         if key.endswith(suffix):
             block = get_block(model, key[:-len(suffix)])
             block.conv = LowRankConv(block.conv, weight.shape[0])
+    # These P5 CSP projections are bare convolutions without a Conv/BN wrapper.
+    p5 = model.model[23]
+    for name in ("cv2", "cv3"):
+        key = f"model.23.{name}.reduce.weight"
+        if key in state:
+            setattr(p5, name, LowRankConv(getattr(p5, name), state[key].shape[0]))

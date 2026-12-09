@@ -1,0 +1,45 @@
+{
+  "original_parameters": 7940846,
+  "previous_student_parameters": 3958510,
+  "rebalanced_parameters": 3950318,
+  "rank_changes": {
+    "model.21": {
+      "old_rank": 32,
+      "new_rank": 12,
+      "parameter_delta": -51200,
+      "previous_kernel_energy_retained": 0.5144645571708679
+    },
+    "model.23.cv1": {
+      "old_rank": 32,
+      "new_rank": 16,
+      "parameter_delta": -12288,
+      "previous_kernel_energy_retained": 0.6365636587142944
+    },
+    "model.23.cv4": {
+      "old_rank": 64,
+      "new_rank": 32,
+      "parameter_delta": -32768,
+      "previous_kernel_energy_retained": 0.83447265625
+    },
+    "model.23.m.0.cv2": {
+      "old_rank": 32,
+      "new_rank": 12,
+      "parameter_delta": -51200,
+      "previous_kernel_energy_retained": 0.5618652105331421
+    },
+    "model.5": {
+      "old_rank": 32,
+      "new_rank": 48,
+      "parameter_delta": 22528,
+      "previous_kernel_energy_retained": null
+    },
+    "model.34": {
+      "old_rank": 16,
+      "new_rank": 64,
+      "parameter_delta": 116736,
+      "previous_kernel_energy_retained": null
+    }
+  },
+  "previous_student_checkpoint": "epoch-8.pth",
+  "teacher_checkpoint": "yolop_baseline_bdd2k_e5.pth"
+}

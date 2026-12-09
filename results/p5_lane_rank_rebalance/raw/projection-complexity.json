@@ -1,0 +1,12 @@
+{
+  "weights": "runs/p5-lane-rank-rebalance/projections/train/epoch-4.pth",
+  "params_M": 3.95,
+  "trainable_params_M": 3.95,
+  "nonzero_params_M": 3.95,
+  "weights_file_MB": 15.3,
+  "flops_convention": "GFLOPs = 2 x GMACs (torch.utils.flop_counter)",
+  "gflops": {
+    "640x384": 13.4,
+    "640x640": 22.34
+  }
+}

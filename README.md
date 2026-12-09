@@ -4,35 +4,71 @@
 
 ## 主要實驗結果
 
-以原版 epoch 5 初始化，把 12 個大型卷積做低秩分解，使用原版教師的中間特徵與預測蒸餾，在原有 2,000 張訓練圖上微調八輪。參數由 **7,940,846 降至 3,958,510**，權重由 30.56 降至 15.37 MiB，640×384 的計算量由 18.49 降至 12.53 GFLOPs。
+目前的 **P5 CSP 投影版**有 **3,950,318** 個參數，比原版少 **50.25%**。在 val500 上，五項指標有四項保留原版至少 95%。車道線 IoU 從第一版低秩模型的 **0.22181** 提升到 **0.23574**，距離 **0.24889** 的門檻還差 **0.01316**。
 
-| val500 指標 | 同場原版 | 低秩版 | 保留原版比例 | 95% 門檻 |
-|---|---:|---:|---:|---|
-| 車輛 mAP@0.5 | 0.76467 | 0.76069 | 99.48% | 通過 |
-| 車輛 mAP@0.5:0.95 | 0.43758 | 0.42330 | 96.74% | 通過 |
-| 小車召回 | 54.05% | 53.30% | 98.61% | 通過 |
-| 可行駛區域 IoU | 0.84988 | 0.83748 | 98.54% | 通過 |
-| 車道線 IoU | 0.26199 | 0.22181 | 84.66% | 未通過 |
+| val500 指標 | 同場原版 | 95% 門檻 | 第一版低秩 | P5 CSP 投影版（校正後） | 保留原版比例 |
+|---|---:|---:|---:|---:|---:|
+| 車輛 mAP@0.5 | 0.76467 | 0.72643 | 0.76069 | 0.76166 | 99.61% |
+| 車輛 mAP@0.5:0.95 | 0.43758 | 0.41570 | 0.42330 | 0.41837 | 95.61% |
+| 小車召回 | 54.05% | 51.35% | 53.30% | 54.32% | 100.49% |
+| 可行駛區域 IoU | 0.84988 | 0.80739 | 0.83748 | 0.83791 | 98.59% |
+| 車道線 IoU | 0.26199 | 0.24889 | 0.22181 | 0.23574 | **89.98%（未達標）** |
 
-低秩版達成減參目標，五項精度指標有四項達標。原版與低秩版均使用 Conv–BN 融合與 FP16 評估。用 160 張訓練圖校正既有的車道線前景偏置後，車道線 IoU 由 0.21670 提高至 0.22181，距離 0.24889 的門檻仍差 0.02708。另一組把車道線入口秩由 16 提到 20，再微調該分支四輪，IoU 為 0.20543。
+## 從原版到目前的輕量化模型
 
-[精度門檻與結果 CSV](results/low_rank_half_95/comparison.csv) · [原始評估與訓練紀錄](results/low_rank_half_95/raw/) · [低秩權重下載](https://github.com/xianyummy/yolo_implement/releases/tag/yolop-low-rank-v0.1)
+### 1. 固定原版與測量方式
 
-`yolop-low-rank-selected.pth` 的 SHA256 為 `ae919b4cbe9997ff5f1b33e376671ca02e4925ed33ed61657cd91d547944b887`。
+以原版 YOLOP 架構在 2,000 張固定 BDD100K 圖片上微調五輪，得到 epoch 5 基準。偵測頭接收 P3、P4、P5，兩個分割分支分別輸出可行駛區域與車道線。第 16 層把上採樣後的特徵和第 4 層的高解析度特徵拼接，再送往偵測與分割。這條拼接路徑在兩代低秩模型都保留。參數量以載入 checkpoint 後的完整模型計數，精度則用相同的 val500、Conv–BN 融合和 FP16 評估。
 
-下載權重到 `release/` 後，在既有 CUDA 環境驗證與量測參數：
+### 2. 第一版低秩分解
+
+早期嘗試剪除 CSP 內部通道、把第 25 和 34 層的 3×3 卷積各換成 Depthwise＋Pointwise，以及縮窄深層 SPP／CSP。第 25、34 層替換版降到 7.421M 參數，車道線 IoU 為 0.23328；深層剪枝版降到 7.144M，車道線 IoU 為 0.17830。整網 0.5× 通道縮窄把參數降到 1.996M，但蒸餾後的 mAP@0.5 只有 0.02666，車道線 IoU 為 0。接著採用原版 epoch 5 權重做低秩初始化，保留各層原有的輸入與輸出通道、步幅以及三個任務的輸出形狀。
+
+把 12 個大卷積各拆成兩段線性卷積。原本的 `k×k` 卷積先輸出 `r` 個通道，接著用 `1×1` 卷積輸出原有通道數，中間沒有額外的激活函數。原本的 BatchNorm 和激活函數都接在第二段之後。卷積核的參數從 `k² × C_in × C_out` 降為 `k² × C_in × r + r × C_out`。`r` 是秩，也就是兩段之間的通道數。程式依各層降低秩所損失的權重能量分配預算，再用截斷 SVD 的等價特徵分解初始化。
+
+| 區域 | 第一版低秩處理位置及秩 |
+|---|---|
+| 共用骨幹與特徵融合 | 第 5 層 32、第 7 層 64、`8.cv2` 282、`9.cv4` 64、`9.m.0.cv2` 32、第 10 層 32 |
+| P5 偵測路徑 | 第 21 層 32、`23.cv1` 32、`23.cv4` 64、`23.m.0.cv2` 32 |
+| 分割入口 | 可行駛區域第 25 層 16、車道線第 34 層 16 |
+
+以固定原版作為教師，讓學生學習中間特徵與三個任務的預測，搭配修正後的分割 loss，在同一批 2,000 張圖上微調八輪。模型降至 **3,958,510** 個參數（減少 **50.15%**），640×384 為 12.53 GFLOPs。只校正既有車道線前景偏置，車道線 IoU 從 0.21670 變為 0.22181。另一組把第 34 層的秩由 16 加到 20，再單獨微調車道線四輪，IoU 為 0.20543。
+
+### 3. 將參數預算從 P5 移給車道線
+
+從第一版低秩模型**未校正偏置的第八輪權重**出發。第 21 至 23 層所在的 P5 路徑只送往第 24 層偵測頭，兩個分割分支在第 16 層分出。因此兩組實驗都從 P5 移除 **147,456** 個參數，將其中 **139,264** 個加回下列位置。
+
+| 位置 | 秩的變化 | 參數變化 | 用途 |
+|---|---:|---:|---|
+| 共用第 5 層 | 32 → 48 | +22,528 | 增加形成後續融合特徵的容量 |
+| 車道線入口第 34 層 | 16 → 64 | +116,736 | 增加車道線分支從第 16 層取用特徵的容量 |
+
+擴秩時保留學生已有的因子，新增方向取自原版權重與學生重建卷積核的殘差。兩組差異在於 P5 減參位置。
+
+| 配置 | P5 的改動 | 微調 | val500 mAP@0.5:0.95 | val500 車道線 IoU |
+|---|---|---:|---:|---:|
+| 壓縮 P5 3×3 路徑 | 第 21 層與 `23.m.0.cv2` 的秩 32 → 12，`23.cv1` 32 → 16，`23.cv4` 64 → 32 | 6 輪 | 0.38468 | 0.23049 |
+| P5 CSP 投影版 | 保留第 21 層與 `23.m.0.cv2` 原有的低秩設定。把 1×1 的 `23.cv2`、`23.cv3` 由完整卷積分解為秩 64，並把 `23.cv4` 的秩從 64 降到 32 | 4 輪 | 0.41833 | 0.23022 |
+
+投影版的三項 P5 改動分別減少 81,920、32,768 和 32,768 個參數。相對於第一版低秩模型，重分配後淨少 **8,192** 個參數，兩組都得到 **3,950,318** 個參數。投影版使用原版特徵和輸出蒸餾，另外比較車道線前景與背景的分數差。最後用 160 張訓練圖選擇車道線前景偏置，val500 的車道線 IoU 從 0.23022 提高到 0.23574。偏置校正使用既有參數，權重檔為 15.33 MiB，640×384 計算量為 13.40 GFLOPs。
+
+[第一版的原始量測](results/low_rank_half_95/raw/) · [P5 重分配 CSV](results/p5_lane_rank_rebalance/comparison.csv) · [逐層秩、訓練和 val500 原始紀錄](results/p5_lane_rank_rebalance/raw/)
+
+### 4. 重跑目前的 P5 投影版
+
+下載 [原版 epoch 5](https://github.com/xianyummy/yolo_implement/releases/tag/yolop-baseline-v0.1) 及 [P5 投影版 Release](https://github.com/xianyummy/yolo_implement/releases/tag/yolop-p5-lane-v0.1) 的權重到 `release/`。Release 包含重分配前的未校正第八輪 `yolop-low-rank-e8.pth`，以及完成校正的 `yolop-p5-projection-lane-e4-calibrated.pth`。後者的 SHA256 為 `7980eda44aa7ff2782b2c317bc51f028b2c230ac91d15b38d37a96667c59f135`。
 
 ```powershell
-python scripts/train_baseline.py --weights release/yolop-low-rank-selected.pth --eval-only --test-set val500 --fuse-conv-bn --half
-python scripts/model_complexity.py --weights release/yolop-low-rank-selected.pth
-python scripts/small_vehicle_recall.py --weights release/yolop-low-rank-selected.pth --out runs/low-rank-half-95/small-vehicle-recall.json
-```
-
-從原版重新訓練並校正偏置：
-
-```powershell
+# 從原版重訓第一版低秩模型時，可用產生的 epoch-8.pth 取代 Release 中的中繼權重
 python scripts/train_baseline.py --cfg configs/low_rank.yaml --weights release/yolop_baseline_bdd2k_e5.pth --epochs 8 --corrected-seg-loss --distill-weight 0.75 --low-rank-budget 3960000 --out runs/low-rank-half-95/train
-python scripts/calibrate_lane_bias.py --weights runs/low-rank-half-95/train/epoch-8.pth --out runs/low-rank-half-95/lane-calibrated.pth
+python scripts/rebalance_p5_lane.py --student release/yolop-low-rank-e8.pth --teacher release/yolop_baseline_bdd2k_e5.pth --p5-projections --out runs/p5-lane/init.pth
+python scripts/train_baseline.py --weights runs/p5-lane/init.pth --teacher-weights release/yolop_baseline_bdd2k_e5.pth --epochs 4 --corrected-seg-loss --distill-weight 0.75 --warmup-iters 20 --out runs/p5-lane/train
+python scripts/calibrate_lane_bias.py --weights runs/p5-lane/train/epoch-4.pth --out runs/p5-lane/calibrated.pth
+
+# 載入已發布權重，量測參數並重跑 val500
+python scripts/model_complexity.py --weights release/yolop-p5-projection-lane-e4-calibrated.pth
+python scripts/train_baseline.py --weights release/yolop-p5-projection-lane-e4-calibrated.pth --eval-only --test-set val500 --fuse-conv-bn --half
+python scripts/small_vehicle_recall.py --weights release/yolop-p5-projection-lane-e4-calibrated.pth --out runs/p5-lane/small-vehicle-recall.json
 ```
 
 ## 期末報告對照表
@@ -52,6 +88,8 @@ python scripts/calibrate_lane_bias.py --weights runs/low-rank-half-95/train/epoc
 | 全網縮窄 | 0.5× 無蒸餾 | 融合 FP16 | 0.02316 | 0.00402 | 0.00%（0） | 0.00003 | 0.00000 | 1.996 | 7.95 | 16.38 |
 | 全網縮窄 | 0.5× 有蒸餾 | 融合 FP16 | 0.02666 | 0.00485 | 0.00%（0） | 0.51316 | 0.00000 | 1.996 | 7.95 | 16.88 |
 | 低秩分解 | 結構減參 50.15%，含車道線偏置校正 | 融合 FP16 | 0.76069 | 0.42330 | 53.30%（1,210） | 0.83748 | 0.22181 | 3.959 | 20.89 | — |
+| P5 重分配 | 壓縮 P5 3×3 路徑 | 融合 FP16 | 0.74511 | 0.38468 | 54.45%（1,236） | 0.83946 | 0.23049 | 3.950 | 22.34 | — |
+| P5 重分配 | P5 CSP 投影版，含車道線偏置校正 | 融合 FP16 | 0.76166 | 0.41837 | 54.32%（1,233） | 0.83791 | 0.23574 | 3.950 | 22.34 | — |
 | 深層剪枝 | SPP＋CSP 剪枝（總參數 −10.03%） | 融合 FP16 | 0.74655 | 0.37150 | 51.81%（1,176） | 0.84203 | 0.17830 | 7.144 | 30.18 | 16.29 |
 | P5 注意力 | 原架構對照 | 融合 FP16 | 0.76513 | 0.43739 | 54.05%（1,227） | 0.84998 | 0.26187 | 7.941 | 30.82 | 15.77 |
 | P5 注意力 | P5 輕量注意力 | 融合 FP16 | 0.76539 | 0.43735 | 54.05%（1,227） | 0.84999 | 0.26187 | 8.020 | 30.88 | 16.26 |
@@ -70,7 +108,7 @@ python scripts/calibrate_lane_bias.py --weights runs/low-rank-half-95/train/epoc
 
 ### 期末結論
 
-- 低秩分解減少 50.15% 參數，五項指標有四項保留原版至少 95%。車道線 IoU 是目前唯一未達門檻的指標。
+- P5 CSP 投影版減少 50.25% 參數，五項指標有四項保留原版至少 95%。相同參數量下，壓縮 1×1 投影的 mAP@0.5:0.95 比壓縮 3×3 路徑高 0.03365（兩組校正前測量）。
 - 極致壓縮的 0.5× 蒸餾版降至 1.996M 參數與 7.95 GFLOPs，可行駛區域 IoU 回升到 0.51316，但車輛偵測及車道線仍遠低於原版。
 - P5 注意力的小車召回持平；多尺度可變形注意力只多命中 1 個小車框，端到端多 1.37 ms。RT-DETR 風格偵測頭的兩項分割精度維持，但兩種 mAP、小車召回與延遲均落後同場原偵測頭。
 

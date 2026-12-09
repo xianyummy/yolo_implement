@@ -5,11 +5,12 @@ import torch.nn.functional as F
 
 
 class TeacherTargets:
-    def __init__(self, teacher, weight, *, student=None, feature_layers=(), lane_only=False):
+    def __init__(self, teacher, weight, *, student=None, feature_layers=(), lane_only=False, lane_detail=False):
         self.teacher = teacher.eval().requires_grad_(False)
         self.weight = weight
         self.outputs = None
         self.lane_only = lane_only
+        self.lane_detail = lane_detail
         self.feature_layers = tuple(feature_layers)
         self.teacher_features = {}
         self.student_features = {}
@@ -50,17 +51,21 @@ class TeacherTargets:
             weights = 1 + 4 * teacher[:, 1:2]
             return ((student.float() - teacher).square() * weights).mean()
 
-        if self.lane_only:
+        if self.lane_only or self.lane_detail:
             student_margin = student_ll[:, 1].float() - student_ll[:, 0].float()
             teacher_margin = teacher_ll[:, 1].float() - teacher_ll[:, 0].float()
             weights = 1 + 12 * (teacher_margin > 0)
-            output_loss = ((student_margin - teacher_margin).square() * weights).sum() / weights.sum()
+            margin_loss = ((student_margin - teacher_margin).square() * weights).sum() / weights.sum()
+        if self.lane_only:
+            output_loss = margin_loss
         else:
             detection = torch.stack([
                 detection_loss(student, teacher)
                 for student, teacher in zip(student_det, teacher_det, strict=True)
             ]).mean()
             output_loss = detection + mask_loss(student_da, teacher_da) + mask_loss(student_ll, teacher_ll)
+            if self.lane_detail:
+                output_loss = output_loss + 0.35 * margin_loss
         feature_losses = []
         for index in self.feature_layers:
             reference = self.teacher_features.pop(index).float()
