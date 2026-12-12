@@ -1,0 +1,45 @@
+{
+  "seed": 42,
+  "method": "ids = random.Random(seed).sample(sorted(intersection), n); saved sorted",
+  "sets": {
+    "train": {
+      "file": "train_ids.txt",
+      "source_split": "train",
+      "n": 2000
+    },
+    "val": {
+      "file": "val_ids.txt",
+      "source_split": "val",
+      "n": 50
+    },
+    "val500": {
+      "file": "val500_ids.txt",
+      "source_split": "val",
+      "n": 500
+    }
+  },
+  "val500_contains_val": true,
+  "source_zips": [
+    "bdd100k_images_100k.zip",
+    "det_annotations.zip",
+    "da_seg_annotations.zip",
+    "ll_seg_annotations.zip"
+  ],
+  "images_source": "http://dl.yf.io/bdd100k/bdd100k_images_100k.zip",
+  "member_counts": {
+    "train": {
+      "bdd100k_images_100k.zip": 70000,
+      "det_annotations.zip": 70000,
+      "da_seg_annotations.zip": 70000,
+      "ll_seg_annotations.zip": 70000,
+      "intersection": 70000
+    },
+    "val": {
+      "bdd100k_images_100k.zip": 10000,
+      "det_annotations.zip": 10000,
+      "da_seg_annotations.zip": 10000,
+      "ll_seg_annotations.zip": 10000,
+      "intersection": 10000
+    }
+  }
+}

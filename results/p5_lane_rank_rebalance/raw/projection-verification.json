@@ -1,0 +1,8 @@
+{
+  "original_parameters": 7940846,
+  "previous_parameters": 3958510,
+  "current_parameters": 3950318,
+  "reduction": 0.5025318461030475,
+  "fused_pairs": 75,
+  "changed_initial_tensors": 10
+}

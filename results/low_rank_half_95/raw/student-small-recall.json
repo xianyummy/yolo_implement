@@ -1,0 +1,19 @@
+{
+  "weights": "runs/low-rank-half-95/train/epoch-8.pth",
+  "split": "val500",
+  "images": 500,
+  "image_size": [
+    640,
+    640
+  ],
+  "detection_postprocess": "nms",
+  "precision": "fp16",
+  "fused_conv_bn": true,
+  "small_area_lt_pixels_squared": 1024,
+  "confidence_threshold": 0.25,
+  "match_iou_threshold": 0.5,
+  "nms_iou_threshold": 0.45,
+  "matched_small_vehicles": 1210,
+  "small_vehicle_ground_truth": 2270,
+  "small_vehicle_recall": 0.5330396475770925
+}

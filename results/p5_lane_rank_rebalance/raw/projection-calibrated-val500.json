@@ -1,0 +1,21 @@
+{
+  "epoch": 0,
+  "val_loss": 0.5118287649154664,
+  "det_P": 0.0883428404270879,
+  "det_R": 0.8959762655293899,
+  "det_mAP50": 0.7616554634687243,
+  "det_mAP50_95": 0.4183740476204571,
+  "da_acc": 0.9683639583333332,
+  "da_IoU": 0.837912499247871,
+  "da_mIoU": 0.8999906276636883,
+  "ll_acc": 0.7107769171739943,
+  "ll_IoU": 0.23573853195356906,
+  "ll_mIoU": 0.608326178798125,
+  "val_seconds": 24.9,
+  "weights": "runs\\p5-lane-rank-rebalance\\projections\\calibrated.pth",
+  "test_set": "val500",
+  "n_val_images": 500,
+  "fused_conv_bn": true,
+  "precision": "fp16",
+  "detection_postprocess": "nms"
+}

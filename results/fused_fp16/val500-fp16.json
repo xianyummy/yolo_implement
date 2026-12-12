@@ -1,0 +1,20 @@
+{
+  "epoch": 0,
+  "val_loss": 0.5039833106994629,
+  "det_P": 0.088764148339008,
+  "det_R": 0.8943074355646208,
+  "det_mAP50": 0.7649818174922752,
+  "det_mAP50_95": 0.4375714044369203,
+  "da_acc": 0.9712707118055557,
+  "da_IoU": 0.8498803853698855,
+  "da_mIoU": 0.9077358151683493,
+  "ll_acc": 0.6904166135003572,
+  "ll_IoU": 0.26199799634008825,
+  "ll_mIoU": 0.6229478898553281,
+  "val_seconds": 28.6,
+  "weights": "release\\yolop_baseline_bdd2k_e5.pth",
+  "test_set": "val500",
+  "n_val_images": 500,
+  "fused_conv_bn": true,
+  "precision": "fp16"
+}

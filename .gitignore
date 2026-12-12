@@ -1,0 +1,17 @@
+# environments
+.venv*/
+__pycache__/
+*.pyc
+
+# datasets (download separately, see README)
+data/
+
+# training outputs / large files (weights go to GitHub Release)
+runs/
+release/
+dist/
+logs/
+*.pth
+*.pt
+*.onnx
+*.zip

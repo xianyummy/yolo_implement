@@ -1,0 +1,6 @@
+{
+  "original": 7940846,
+  "student": 3968238,
+  "fused_conv_bn_pairs": 75,
+  "frozen_tensors": 467
+}

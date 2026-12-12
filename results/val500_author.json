@@ -1,0 +1,18 @@
+{
+  "epoch": 0,
+  "val_loss": 0.5048988308906556,
+  "det_P": 0.08663330693354453,
+  "det_R": 0.8924531800482106,
+  "det_mAP50": 0.7591006282354232,
+  "det_mAP50_95": 0.4332592046931961,
+  "da_acc": 0.9712701041666667,
+  "da_IoU": 0.8506800194376604,
+  "da_mIoU": 0.9081149151196023,
+  "ll_acc": 0.6997283021739905,
+  "ll_IoU": 0.2606729587264367,
+  "ll_mIoU": 0.622120059777273,
+  "val_seconds": 25.9,
+  "weights": "C:\\Users\\user\\Desktop\\code\\yolop-original\\weights\\End-to-end.pth",
+  "test_set": "val500",
+  "n_val_images": 500
+}

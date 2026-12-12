@@ -1,0 +1,12 @@
+{
+  "weights": "runs/low-rank-half-95/train-lane/epoch-4.pth",
+  "params_M": 3.968,
+  "trainable_params_M": 3.968,
+  "nonzero_params_M": 3.968,
+  "weights_file_MB": 15.4,
+  "flops_convention": "GFLOPs = 2 x GMACs (torch.utils.flop_counter)",
+  "gflops": {
+    "640x384": 12.61,
+    "640x640": 21.02
+  }
+}

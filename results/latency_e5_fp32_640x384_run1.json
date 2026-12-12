@@ -1,0 +1,25 @@
+{
+  "weights": "release\\yolop_baseline_bdd2k_e5.pth",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "cpu": "AMD64 Family 25 Model 120 Stepping 0, AuthenticAMD",
+  "torch": "2.6.0+cu124",
+  "cuda": "12.4",
+  "precision": "fp32",
+  "input": "1x3x384x640 (letterbox from 1280x720)",
+  "batch_size": 1,
+  "warmup": 30,
+  "iters": 300,
+  "forward_only": {
+    "mean_ms": 10.42,
+    "median_ms": 9.7,
+    "p90_ms": 13.35,
+    "fps_from_median": 103.1
+  },
+  "end_to_end": {
+    "mean_ms": 15.5,
+    "median_ms": 15.92,
+    "p90_ms": 17.16,
+    "fps_from_median": 62.8
+  },
+  "e2e_includes": "letterbox+normalize, H2D, forward, NMS(conf0.25,iou0.45), seg argmax+resize to original, D2H; excludes JPEG decode"
+}
